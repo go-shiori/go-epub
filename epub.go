@@ -452,11 +452,13 @@ func (e *Epub) SetCover(internalImagePath string, internalCSSPath string) error 
 			}
 		}
 
-		// Remove the image
-		delete(e.images, e.cover.imageFilename)
-
-		// Remove the CSS
-		delete(e.css, e.cover.cssFilename)
+		// The replacement cover may reuse either resource.
+		if e.cover.imageFilename != filepath.Base(internalImagePath) {
+			delete(e.images, e.cover.imageFilename)
+		}
+		if e.cover.cssFilename != filepath.Base(internalCSSPath) {
+			delete(e.css, e.cover.cssFilename)
+		}
 
 		if e.cover.cssTempFile != "" {
 			os.Remove(e.cover.cssTempFile)
