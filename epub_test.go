@@ -3,15 +3,19 @@ package epub
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -866,6 +870,52 @@ func TestSetCover(t *testing.T) {
 	}
 
 	cleanup(testEpubFilename, tempDir)
+}
+
+func TestSetCoverReusesResources(t *testing.T) {
+	e, err := NewEpub(testEpubTitle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := e.AddImage(testImageFromFileSource, testImageFromFileFilename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := e.AddCSS(testCoverCSSSource, testCoverCSSFilename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := e.SetCover(image, css); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var buf bytes.Buffer
+	if _, err := e.WriteTo(&buf); err != nil {
+		t.Fatal(err)
+	}
+	book, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(book, "EPUB/package.opf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opf pkgRoot
+	if err := xml.Unmarshal(data, &opf); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{image, css} {
+		href := path.Join("xhtml", ref)
+		if _, err := fs.Stat(book, "EPUB/"+href); err != nil {
+			t.Error(err)
+		}
+		if !slices.ContainsFunc(opf.ManifestItems, func(item pkgItem) bool { return item.Href == href }) {
+			t.Errorf("missing manifest item for %s", href)
+		}
+	}
 }
 
 func TestSectionAppenderParrentNotFound(t *testing.T) {
