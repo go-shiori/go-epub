@@ -28,7 +28,6 @@ const (
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
   <head>
     <meta name="dtb:uid" content="" />
-    <meta name="dtb:depth" content="" />
   </head>
   <docTitle>
     <text></text>
