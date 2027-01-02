@@ -125,8 +125,32 @@ func TestMemory_ReadDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dirs) != 2 {
-		t.Fail()
+	if len(dirs) != 2 || dirs[0].Name() != "test.test" || dirs[1].Name() != "test2.test" {
+		t.Fatalf("expected sorted directory entries, got %v", dirs)
+	}
+}
+
+func TestMemoryArchivePaths(t *testing.T) {
+	mem := NewMemory()
+	for _, dir := range []string{"book", "book2"} {
+		if err := mem.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := mem.WriteFile(filepath.Join(dir, "mimetype"), []byte("application/epub+zip"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if entries, err := mem.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "mimetype" {
+			t.Fatalf("ReadDir(%q) = %v, %v", dir, entries, err)
+		}
+	}
+	if err := mem.RemoveAll("book"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mem.Stat("book/mimetype"); err == nil {
+		t.Fatal("removed archive still exists")
+	}
+	if _, err := mem.Stat("book2/mimetype"); err != nil {
+		t.Fatalf("removed a different archive: %v", err)
 	}
 }
 

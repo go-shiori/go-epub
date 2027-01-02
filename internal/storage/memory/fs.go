@@ -3,6 +3,8 @@ package memory
 import (
 	"io/fs"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +37,7 @@ func NewMemory() *Memory {
 // ValidPath(name), returning a *PathError with Err set to
 // ErrInvalid or ErrNotExist.
 func (m *Memory) Open(name string) (fs.File, error) {
+	name = filepath.ToSlash(name)
 	var f fs.File
 	var ok bool
 	if f, ok = m.fs[name]; !ok {
@@ -45,6 +48,7 @@ func (m *Memory) Open(name string) (fs.File, error) {
 
 // WriteFile writes data to the named file, creating it if necessary. If the file does not exist, WriteFile creates it with permissions perm (before umask); otherwise WriteFile truncates it before writing, without changing permissions.
 func (m *Memory) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	name = filepath.ToSlash(name)
 	if !fs.ValidPath(name) {
 		return fs.ErrInvalid
 	}
@@ -60,6 +64,7 @@ func (m *Memory) WriteFile(name string, data []byte, perm fs.FileMode) error {
 
 // Mkdir creates a new directory with the specified name and permission bits (before umask). If there is an error, it will be of type *PathError.
 func (m *Memory) Mkdir(name string, perm fs.FileMode) error {
+	name = filepath.ToSlash(name)
 	if !fs.ValidPath(path.Base(name)) {
 		return fs.ErrInvalid
 	}
@@ -74,8 +79,10 @@ func (m *Memory) Mkdir(name string, perm fs.FileMode) error {
 
 // RemoveAll removes path and any children it contains. It removes everything it can but returns the first error it encounters. If the path does not exist, RemoveAll returns nil (no error). If there is an error, it will be of type *PathError.
 func (m *Memory) RemoveAll(name string) error {
+	name = path.Clean(filepath.ToSlash(name))
+	prefix := strings.TrimSuffix(name, "/") + "/"
 	for k := range m.fs {
-		if strings.HasPrefix(k, name) {
+		if k == name || strings.HasPrefix(k, prefix) {
 			delete(m.fs, k)
 		}
 	}
@@ -84,6 +91,7 @@ func (m *Memory) RemoveAll(name string) error {
 
 // Create creates or truncates the named file. If the file already exists, it is truncated. If the file does not exist, it is created with mode 0666 (before umask). If successful, methods on the returned File can be used for I/O; the associated file descriptor has mode O_RDWR. If there is an error, it will be of type *PathError.
 func (m *Memory) Create(name string) (storage.File, error) {
+	name = filepath.ToSlash(name)
 	if !fs.ValidPath(path.Base(name)) {
 		return nil, fs.ErrInvalid
 	}
@@ -99,12 +107,16 @@ func (m *Memory) Create(name string) (storage.File, error) {
 // ReadDir reads the named directory
 // and returns a list of directory entries sorted by filename.
 func (m *Memory) ReadDir(name string) ([]fs.DirEntry, error) {
+	name = filepath.ToSlash(name)
 	output := make([]fs.DirEntry, 0)
 	for k, v := range m.fs {
 		if path.Dir(k) == name {
 			output = append(output, v)
 		}
 	}
+	slices.SortFunc(output, func(a, b fs.DirEntry) int {
+		return strings.Compare(a.Name(), b.Name())
+	})
 	return output, nil
 }
 
@@ -112,6 +124,7 @@ func (m *Memory) ReadDir(name string) ([]fs.DirEntry, error) {
 // If there is an error, it should be of type *PathError.
 // This makes Memory compatible with the StatFS interface
 func (m *Memory) Stat(name string) (fs.FileInfo, error) {
+	name = filepath.ToSlash(name)
 	f, ok := m.fs[name]
 	if !ok {
 		return nil, &fs.PathError{
